@@ -34,3 +34,17 @@ test('terminal close awaits durable acknowledgement and duplicate clicks never c
  h.overrides['./website-promotion-client']={createWebsitePromotionController:options=>({hasPending:()=>true,getState:()=>receipt,resolve:async()=>{options.onChange(receipt);return receipt},acknowledge:()=>{acks++;return new Promise(r=>release=r)},dispose(){}})};
  const C=h.load('src/owner/WebsitePromotionDialog.tsx').WebsitePromotionDialog,props={request:async()=>{},session:{ownerUid:'owner',projectId:'project',assertCurrent(){}},revisedSource:12,assertSourceCurrent(){},onClose:()=>closed++,onPublished(){}};h.render(C,props);await tick();h.render(C,props);const close=h.tree.props.onClose;void close();void close();assert.equal(acks,1);assert.equal(closed,0);release();await tick();assert.equal(closed,1);
 });
+
+for(const assets of [false,true])test('Publish Live commits once and closes after receipt reconciliation, assets='+assets,async t=>{
+ const h=harness();t.after(()=>h.unmount());const calls=[];
+ const promotion={operationId:'one',reviewDigest:'digest'};
+ h.overrides['./website-promotion-client']={createWebsitePromotionController:opts=>{
+  let state;const emit=phase=>{state={phase,promotion,busy:false,canRetry:false};opts.onChange(state);return state;};
+  return {hasPending:()=>false,getState:()=>state,prepare:async()=>{calls.push('prepare');return emit(assets?'prepared':'ready');},
+   stage:async()=>{calls.push('stage');return emit('ready');},commit:async proof=>{assert.deepEqual({...proof},{reviewDigest:'digest',confirmLive:true});calls.push('commit');return emit('committed');},
+   acknowledge:async()=>{calls.push('ack');},dispose(){}};
+ }};
+ const C=h.load('src/owner/WebsitePromotionDialog.tsx').WebsitePromotionDialog,props={direct:true,target:'live',request:async()=>{},session:{ownerUid:'owner',projectId:'project',assertCurrent(){}},revisedSource:12,assertSourceCurrent(){},onPublished:()=>calls.push('receipt'),onClose:()=>calls.push('close')};
+ h.render(C,props);await tick();h.render(C,props);await tick();
+ assert.deepEqual(calls,['prepare',...(assets?['stage']:[]),'commit','receipt','ack','close']);
+});
