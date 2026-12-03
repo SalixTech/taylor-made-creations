@@ -276,3 +276,8 @@ dialog { border-color:var(--owner-wine,var(--wine,#800014)); }
 .inline-content-link.inline-styled-link{text-decoration:none}
 .inline-styled-link > [data-inline-link-run]{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .inline-styled-link:hover > [data-inline-link-run]{text-decoration-thickness:2px}
+
+.page-intro[data-owner-content-editor="prices"] .intro-copy p,
+.page-intro[data-owner-content-editor="prices"] .intro-copy p :is(span, a) {
+  white-space: pre-wrap;
+}
