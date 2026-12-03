@@ -265,7 +265,7 @@ export function OwnerVisualBuilder({ frameClipboard:sharedFrameClipboard,clipboa
   }
   function resetPlacement(){if(selectedPlacement)changePlacement({...selectedPlacement,matrix:{a:1,b:0,c:0,d:1,e:0,f:0},contentOffset:{xPx:0,yPx:0}});}
   const placementHandlers=useRef({changePlacement,resetPlacement});useLayoutEffect(()=>{placementHandlers.current={changePlacement,resetPlacement};});
-  const placementProps=useMemo(()=>selectedPlacement&&selectedLayout?{placement:selectedPlacement,resolvePlacementDestination:(canvas:HTMLDivElement)=>layoutDestination(selectedLayout.scope,resolveCanvasLayout(sourceContent,selectedLayout.scope==="chrome"?"chrome":sourcePage,useMobile)[selectedLayout.id]?.parentId??null,canvas),onPlacementChange:(next:CanvasPlacement)=>placementHandlers.current.changePlacement(next),onResetPlacement:()=>placementHandlers.current.resetPlacement()}:{},[selectedPlacement,selectedLayout,sourceContent,sourcePage,useMobile]);
+  const placementProps=useMemo(()=>selectedPlacement&&selectedLayout?{placement:selectedPlacement,resolvePlacementDestination:(canvas:HTMLDivElement)=>pricingStatusDestination(selectedLayout.scope,selectedLayout.id)??layoutDestination(selectedLayout.scope,resolveCanvasLayout(sourceContent,selectedLayout.scope==="chrome"?"chrome":sourcePage,useMobile)[selectedLayout.id]?.parentId??null,canvas),onPlacementChange:(next:CanvasPlacement)=>placementHandlers.current.changePlacement(next),onResetPlacement:()=>placementHandlers.current.resetPlacement()}:{},[selectedPlacement,selectedLayout,sourceContent,sourcePage,useMobile]);
   function changeBoxAppearance(value: ElementAppearance) {
     if(repairButton){setAnnouncement("Connect this existing button to its box before resizing it.");return;}
     if(titleFlowGeometryLocked){setAnnouncement("Detach the status before changing the title group box geometry.");return;}
@@ -295,7 +295,15 @@ export function OwnerVisualBuilder({ frameClipboard:sharedFrameClipboard,clipboa
   function openPriceColors(){if(uploadBusy||saveBusy||browsing)return;setPriceColors({source:sourceContent,pageId:sourcePage.id,mobile:useMobile,session:clipboardScopeKey,color:"#315b50"});}
   function priceColorsCurrent(){const current=deleteContext.current;return !!priceColors&&priceColorsLive.current===priceColors&&deleteMounted.current&&clipboardScope.current===priceColors.session&&current.source===priceColors.source&&current.pageId===priceColors.pageId&&current.mobile===priceColors.mobile&&!current.uploadBusy&&!current.saveBusy&&!current.browsing;}
   function commitPriceColors(){if(!priceColorsCurrent()||!priceColors)return;const intent=priceColors;if(!applyAllPriceColors(structuredClone(sourceContent),intent.color,intent.mobile)){setAnnouncement("Choose a six-digit hex color different from the current price colors.");return;}onContentEdit(draft=>{if(priceColorsCurrent())applyAllPriceColors(draft,intent.color,intent.mobile);});closePriceColors();setAnnouncement("All price colors updated in this layout. Undo restores the previous colors. Nothing was published.");}
-  function requestInlineHyperlink(selection:InlineSelection){const current=deleteContext.current;if(!deleteMounted.current||clipboardScope.current!==clipboardScopeKey||current.source!==sourceContent||current.pageId!==sourcePage.id||current.mobile!==useMobile||current.selection?.id!==selectedLayout?.id||current.selection?.scope!==selectedLayout?.scope||current.target!==selected||current.uploadBusy||current.saveBusy||current.browsing)return;inlineSelectionScope.current=textContextKey;setInlineSelection(selection);setLinkRequest({...selection,requestId:++linkRequestSequence.current,contextKey:textContextKey});setInspectorOpen(false);}
+  function requestInlineHyperlink(selection:InlineSelection){
+    const current=deleteContext.current;if(!deleteMounted.current||clipboardScope.current!==clipboardScopeKey||current.source!==sourceContent||current.pageId!==sourcePage.id||current.mobile!==useMobile||current.selection?.id!==selectedLayout?.id||current.selection?.scope!==selectedLayout?.scope||current.target!==selected||current.uploadBusy||current.saveBusy||current.browsing)return;
+    const range=inlineLinkAtSelection(selection.value,selection)?.selection??selection;
+    if(range.end<=range.start){setAnnouncement("Highlight the words you want to link first.");return;}
+    inlineSelectionScope.current=textContextKey;
+    setInlineSelection(range);
+    setLinkRequest({...range,requestId:++linkRequestSequence.current,contextKey:textContextKey});
+    setInspectorOpen(false);
+  }
   function commitInlineText(expected:string,value:string,edit?:CanvasTextEditMetadata){const current=deleteContext.current;if(!deleteMounted.current||!selected||clipboardScope.current!==clipboardScopeKey||current.source!==sourceContent||current.pageId!==sourcePage.id||current.mobile!==useMobile||current.selection?.id!==selectedLayout?.id||current.selection?.scope!==selectedLayout?.scope||current.target!==selected||current.uploadBusy||current.saveBusy||current.browsing)return false;
     const pending=pendingTypingRef.current,typing=pending?.key===textContextKey&&pending.value===expected&&selectedText?.inputKind!=="money"?pending:null;
     const parentId=selectedLayout&&selectedLayoutMap[selectedLayout.id]?.parentId;
@@ -355,7 +363,12 @@ export function OwnerVisualBuilder({ frameClipboard:sharedFrameClipboard,clipboa
   function openHyperlink(){
     const current=deleteContext.current;
     if(!selected||!selectedHyperlink||!deleteMounted.current||clipboardScope.current!==clipboardScopeKey||current.source!==sourceContent||current.pageId!==sourcePage.id||current.mobile!==useMobile||current.target!==selected||current.selection?.id!==selectedLayout?.id||current.selection?.scope!==selectedLayout?.scope||current.browsing||current.uploadBusy||current.saveBusy)return;
-    if(selectedHyperlink.kind==="inline"){if(styleRange)requestInlineHyperlink(styleRange);else setAnnouncement("Highlight the words you want to link first.");return;}
+    if(selectedHyperlink.kind==="inline"){
+      const range=typingCaret??styleRange;
+      if(range)requestInlineHyperlink(range);
+      else setAnnouncement("Highlight the words you want to link first.");
+      return;
+    }
     const intent={source:sourceContent,pageId:sourcePage.id,mobile:useMobile,session:clipboardScopeKey,target:selected,identity:selectedLayout?{...selectedLayout}:null,destination:selectedHyperlink};destinationLinkLive.current=intent;setDestinationLink(intent);
   }
   function commitSelectedPdf(href:string){
@@ -790,6 +803,10 @@ export function OwnerVisualBuilder({ frameClipboard:sharedFrameClipboard,clipboa
     }catch(error){if(deleteMounted.current)setClipboardNotice(error instanceof Error?error.message:"This box could not be pasted safely.");}finally{clipboardBusy.current=false;if(clipboardAbort.current===abort)clipboardAbort.current=null;}
   }
   function layoutFrame(scope:"page"|"chrome",id:string){return Array.from(canvasRef.current?.querySelectorAll<HTMLElement>("[data-owner-layout-id]")??[]).find(node=>node.dataset.ownerLayoutId===id&&node.dataset.ownerLayoutScope===scope)??null;}
+  function pricingStatusDestination(scope:"page"|"chrome",id:string){
+    const parent=layoutFrame(scope,id)?.parentElement;
+    return parent?.hasAttribute("data-prices-status-slot")?parent:null;
+  }
   function layoutDestination(scope:"page"|"chrome",parentId:string|null,canvas=canvasRef.current){return Array.from(canvas?.querySelectorAll<HTMLElement>("[data-owner-placement-content]")??[]).find(node=>node.dataset.ownerPlacementContent===(parentId??"__root")&&node.dataset.ownerLayoutScope===scope)??null;}
   const shoveReceipts=useRef(new Map<string,ShoveShift[]>());
   function receiptKey(page:OwnerPage,mobile:boolean,id:string){return "tmc-shove:"+JSON.stringify([assetLibraryKey??clipboardScopeKey,page.id,mobile,id]);}
@@ -1471,7 +1488,7 @@ export function OwnerVisualBuilder({ frameClipboard:sharedFrameClipboard,clipboa
     {!browsing && <OwnerHeaderEditor content={content} onEdit={onEdit} open={navigationOpen} onOpenChange={changeNavigationOpen} disabled={uploadBusy} />}
     </details>
     <div ref={toolbarRef} className={styles.textToolbarDock} data-owner-formatting-dock>
-      {!browsing&&<OwnerTextFormattingBar resizeHandles={showResizeHandles} onResizeHandlesChange={value=>{setShowResizeHandles(value);if(value)setInlineTarget(null);}} canHyperlink={selectedHyperlink?.kind==="destination"||selectedHyperlink?.kind==="inline"&&!!styleRange} shove={shove} onShoveChange={value=>{if(uploadBusy||saveBusy||browsing)return;shoveGesture.current=null;if(shoveMemory)shoveMemory.current=value;setShove(value);setShoveNotice("");}} computed={toolbarComputed} selectionStyles={selectedRichRuns.map(run=>run.style??{})} marks={textMarks} selectionKey={formattingKey} active={!!selectedText&&!!inlineTextId} selected={!!styleRange} caretActive={!!typingCaret} disabled={uploadBusy||saveBusy} fonts={sourceContent.fonts} onStyle={formatSelectedText} onReset={()=>formatSelectedText(null)} onLink={()=>openHyperlink()} onEdit={()=>{if(selectedText)setInlineTarget(selected);}}>
+      {!browsing&&<OwnerTextFormattingBar resizeHandles={showResizeHandles} onResizeHandlesChange={value=>{setShowResizeHandles(value);if(value)setInlineTarget(null);}} canHyperlink={selectedHyperlink?.kind==="destination"||selectedHyperlink?.kind==="inline"&&(!!styleRange||!!(typingCaret&&inlineLinkAtSelection(typingCaret.value,typingCaret)))} shove={shove} onShoveChange={value=>{if(uploadBusy||saveBusy||browsing)return;shoveGesture.current=null;if(shoveMemory)shoveMemory.current=value;setShove(value);setShoveNotice("");}} computed={toolbarComputed} selectionStyles={selectedRichRuns.map(run=>run.style??{})} marks={textMarks} selectionKey={formattingKey} active={!!selectedText&&!!inlineTextId} selected={!!styleRange} caretActive={!!typingCaret} disabled={uploadBusy||saveBusy} fonts={sourceContent.fonts} onStyle={formatSelectedText} onReset={()=>formatSelectedText(null)} onLink={()=>openHyperlink()} onEdit={()=>{if(selectedText)setInlineTarget(selected);}}>
       {workspaceMode && <>
 
       <button type="button" disabled={uploadBusy||saveBusy} onClick={event=>{
