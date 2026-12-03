@@ -129,7 +129,7 @@ export function OwnerVisualBuilder({ draftNameControl, content:sourceContent, pa
   }
   function resetPlacement(){if(selectedPlacement)changePlacement({...selectedPlacement,matrix:{a:1,b:0,c:0,d:1,e:0,f:0},contentOffset:{xPx:0,yPx:0}});}
   const placementHandlers=useRef({changePlacement,resetPlacement});useLayoutEffect(()=>{placementHandlers.current={changePlacement,resetPlacement};});
-  const placementProps=useMemo(()=>selectedPlacement&&selectedLayout?{placement:selectedPlacement,resolvePlacementDestination:(canvas:HTMLDivElement)=>layoutDestination(selectedLayout.scope,resolveCanvasLayout(sourceContent,selectedLayout.scope==="chrome"?"chrome":sourcePage,useMobile)[selectedLayout.id]?.parentId??null,canvas),onPlacementChange:(next:CanvasPlacement)=>placementHandlers.current.changePlacement(next),onResetPlacement:()=>placementHandlers.current.resetPlacement()}:{},[selectedPlacement,selectedLayout,sourceContent,sourcePage,useMobile]);
+  const placementProps=useMemo(()=>selectedPlacement&&selectedLayout?{placement:selectedPlacement,resolvePlacementDestination:(canvas:HTMLDivElement)=>pricingStatusDestination(selectedLayout.scope,selectedLayout.id)??layoutDestination(selectedLayout.scope,resolveCanvasLayout(sourceContent,selectedLayout.scope==="chrome"?"chrome":sourcePage,useMobile)[selectedLayout.id]?.parentId??null,canvas),onPlacementChange:(next:CanvasPlacement)=>placementHandlers.current.changePlacement(next),onResetPlacement:()=>placementHandlers.current.resetPlacement()}:{},[selectedPlacement,selectedLayout,sourceContent,sourcePage,useMobile]);
   function changeBoxAppearance(value: ElementAppearance) {
     if (uploadBusy || selectedPlacement || !supportsBoxTarget(selected, page)) return;
     onEdit(draft => {
@@ -304,6 +304,10 @@ export function OwnerVisualBuilder({ draftNameControl, content:sourceContent, pa
     let index=siblings.indexOf(id);const to=desired.indexOf(id);while(index!==to){const direction=index<to?1:-1;if(!stepCanvasNode(draft,scope,id,direction,mobile))break;index+=direction;}
   }
   function layoutFrame(scope:"page"|"chrome",id:string){return Array.from(canvasRef.current?.querySelectorAll<HTMLElement>("[data-owner-layout-id]")??[]).find(node=>node.dataset.ownerLayoutId===id&&node.dataset.ownerLayoutScope===scope)??null;}
+  function pricingStatusDestination(scope:"page"|"chrome",id:string){
+    const parent=layoutFrame(scope,id)?.parentElement;
+    return parent?.hasAttribute("data-prices-status-slot")?parent:null;
+  }
   function layoutDestination(scope:"page"|"chrome",parentId:string|null,canvas=canvasRef.current){return Array.from(canvas?.querySelectorAll<HTMLElement>("[data-owner-placement-content]")??[]).find(node=>node.dataset.ownerPlacementContent===(parentId??"__root")&&node.dataset.ownerLayoutScope===scope)??null;}
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Revision/scope changes invalidate transient pointer UI, never persisted content.
   useEffect(()=>{canvasMove.current=null;setDropPreview(null);setContextMenu(null);},[sourceContent,sourcePage.id,useMobile,browsing,uploadBusy,saveBusy]);

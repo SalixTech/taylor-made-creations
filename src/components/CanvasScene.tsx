@@ -10,6 +10,11 @@ export type CanvasMarker={type:ElementType;target:(props:Record<string,unknown>)
 export type ForceCanvasSlot={scope:'page'|'chrome';id:string;omitNodeId?:string};
 type CompiledNode={id:string;target:string;parent:string|null;body:ReactNode;inline:boolean;native:boolean};
 function mapNodes(tree:ReactNode,fn:(child:ReactNode)=>ReactNode):ReactNode{const result=Children.map(tree,fn);return !Array.isArray(tree)&&result?.length===1?result[0]:result;}
+const pricingPairIds=new Set([
+   'block:block-667548fc-ac8c-43ed-b59f-a12b551f22f7',
+   'block:block-c46efc95-a8d3-4d62-a817-f5fac0f0b81e',
+ ]);
+export function PricesStatusSlot(){return null;}
 export function CanvasFlowSlot(){return null;}
 function OriginalSlot(props:{id:string}){void props;return null;}
 /** Compiles only explicit marker identities/native React elements. It never invokes a component. */
@@ -51,9 +56,13 @@ export function CanvasScene({content,scope,mobile=false,editable=false,markers,c
   const sorted=[...group].sort((a,b)=>(layout[a.id]?.order??inventory.get(a.id)?.defaultOrder??0)-(layout[b.id]?.order??inventory.get(b.id)?.defaultOrder??0));
   group.forEach((node,index)=>reordered.set(node.id,sorted[index]));
  }
+ // These two published blocks were authored together in root-canvas coordinates.
+ // Keep the original transforms editable while anchoring their shared origin to the intro.
+ const pricingPair=scope!=='chrome'&&scope.builtinKey==='prices'&&!mobile&&!layout[`canvas:layout.page:${scope.id}:shell`]?.removed
+   ? incoming(null).filter(node=>pricingPairIds.has(node.id)&&layout[node.id]?.placement) : [];
  const attrs=(id:string)=>editable?{'data-owner-layout-id':id,'data-owner-layout-scope':kind}:{};
- const renderTree=(tree:ReactNode,seen:ReadonlySet<string>):ReactNode=>mapNodes(tree,child=>{if(!isValidElement(child))return child;const el=child as ReactElement<Record<string,unknown>>;if(el.type===CanvasFlowSlot)return <>{[...compiled.nodes.values()].filter(node=>node.id!==forceCanvasSlots?.omitNodeId&&!layout[node.id]?.removed&&layout[node.id]?.flowAttachment==='after-page-title').map(node=><div key={node.id} className={styles.titleFlowItem} data-owner-title-flow-item={editable?node.id:undefined}>{renderNode(node,seen)}</div>)}</>;if(el.type===OriginalSlot){const original=compiled.nodes.get(String(el.props.id)),node=original&&!moved(original)?reordered.get(original.id)??original:original;return node&&node.id!==forceCanvasSlots?.omitNodeId&&!moved(node)?renderNode(node,seen):null;}if(typeof el.type==='string'||el.type===Fragment||markers.some(marker=>marker.type===el.type)){const children=renderTree(el.props.children as ReactNode,seen);return cloneElement(el,{},children);}return el;});
- const slot=(id:string|null,seen:ReadonlySet<string>)=><div className={styles.slot} style={id&&layout[id]?.placement?.contentOffset?{translate:`${layout[id].placement!.contentOffset!.xPx}px ${layout[id].placement!.contentOffset!.yPx}px`}:undefined} {...(editable?{'data-owner-layout-slot':id??'__root','data-owner-placement-content':id??'__root','data-owner-layout-scope':kind}:{})}>{incoming(id).map(node=>renderNode(node,seen))}</div>;
+ const renderTree=(tree:ReactNode,seen:ReadonlySet<string>):ReactNode=>mapNodes(tree,child=>{if(!isValidElement(child))return child;const el=child as ReactElement<Record<string,unknown>>;if(el.type===PricesStatusSlot)return pricingPair.length?<div className={styles.pricingStatusHost}><div data-prices-status-slot="true" className={styles.pricingStatusSlot}>{pricingPair.map(node=>renderNode(node,seen))}</div></div>:null;if(el.type===CanvasFlowSlot)return <>{[...compiled.nodes.values()].filter(node=>node.id!==forceCanvasSlots?.omitNodeId&&!layout[node.id]?.removed&&layout[node.id]?.flowAttachment==='after-page-title').map(node=><div key={node.id} className={styles.titleFlowItem} data-owner-title-flow-item={editable?node.id:undefined}>{renderNode(node,seen)}</div>)}</>;if(el.type===OriginalSlot){const original=compiled.nodes.get(String(el.props.id)),node=original&&!moved(original)?reordered.get(original.id)??original:original;return node&&node.id!==forceCanvasSlots?.omitNodeId&&!moved(node)?renderNode(node,seen):null;}if(typeof el.type==='string'||el.type===Fragment||markers.some(marker=>marker.type===el.type)){const children=renderTree(el.props.children as ReactNode,seen);return cloneElement(el,{},children);}return el;});
+ const slot=(id:string|null,seen:ReadonlySet<string>)=><div className={styles.slot} style={id&&layout[id]?.placement?.contentOffset?{translate:`${layout[id].placement!.contentOffset!.xPx}px ${layout[id].placement!.contentOffset!.yPx}px`}:undefined} {...(editable?{'data-owner-layout-slot':id??'__root','data-owner-placement-content':id??'__root','data-owner-layout-scope':kind}:{})}>{incoming(id).filter(node=>id!==null||!pricingPair.includes(node)).map(node=>renderNode(node,seen))}</div>;
  const renderNode=(node:CompiledNode,seen:ReadonlySet<string>):ReactNode=>{
   if(seen.has(node.id)||layout[node.id]?.removed)return null;const next=new Set([...seen,node.id]),entry=layout[node.id],placement=entry?.placement&&validCanvasPlacement(entry.placement)?entry.placement:undefined,hasSlot=incoming(node.id).length>0||forceCanvasSlots?.scope===kind&&forceCanvasSlots.id===node.id;
   // A caption/definition detached from its semantic owner becomes standalone
@@ -78,5 +87,5 @@ export function CanvasScene({content,scope,mobile=false,editable=false,markers,c
  const authoredSpace=[...compiled.nodes.values()].filter(node=>!layout[node.id]?.removed&&node.target.startsWith('block:')&&scope!=='chrome'&&scope.blocks.some(block=>`block:${block.id}`===node.target&&block.type==='canvas-space')&&layout[node.id]?.parentId===null).flatMap(node=>{const p=layout[node.id]?.placement;if(!p)return [];const m=p.matrix;return [{x:0,y:0},{x:p.widthPx,y:0},{x:0,y:p.heightPx},{x:p.widthPx,y:p.heightPx}].map(c=>({x:m.a*c.x+m.c*c.y+m.e,y:m.b*c.x+m.d*c.y+m.f}));});
  const spaceStyle=authoredSpace.length?{minHeight:Math.max(0,...authoredSpace.map(p=>p.y)),minWidth:Math.max(0,...authoredSpace.map(p=>p.x))}:undefined;
  const output=renderTree(compiled.tree,new Set());
- return rootNeeded?<div className={styles.root} style={spaceStyle}>{output}{slot(null,new Set())}</div>:<>{output}</>;
+ return rootNeeded?<div className={pricingPair.length?styles.pricingRoot:styles.root} style={spaceStyle}>{output}{slot(null,new Set())}</div>:<>{output}</>;
 }
